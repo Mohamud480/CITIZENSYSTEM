@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useNotifications } from '../context/NotificationContext'
+import { registrationAPI } from '../utils/api'
 import Header from './Header'
 
 const RegistrationForm = () => {
@@ -13,10 +14,13 @@ const RegistrationForm = () => {
     email: '',
     phone: ''
   })
+  const [profilePicture, setProfilePicture] = useState(null)
+  const [profilePicturePreview, setProfilePicturePreview] = useState(null)
   const [verificationCode, setVerificationCode] = useState('')
   const [enteredCode, setEnteredCode] = useState('')
   const [showVerification, setShowVerification] = useState(false)
   const [isVerified, setIsVerified] = useState(false)
+  const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
   const { addNotification } = useNotifications()
 
@@ -25,6 +29,39 @@ const RegistrationForm = () => {
       ...formData,
       [e.target.name]: e.target.value
     })
+  }
+
+  const handleFileChange = (e) => {
+    const file = e.target.files[0]
+    if (file) {
+      // Validate file type
+      if (!file.type.startsWith('image/')) {
+        addNotification({
+          type: 'error',
+          title: 'Invalid File',
+          message: 'Please select an image file',
+          persistent: false
+        })
+        return
+      }
+      // Validate file size (5MB)
+      if (file.size > 5 * 1024 * 1024) {
+        addNotification({
+          type: 'error',
+          title: 'File Too Large',
+          message: 'Image size must be less than 5MB',
+          persistent: false
+        })
+        return
+      }
+      setProfilePicture(file)
+      // Create preview
+      const reader = new FileReader()
+      reader.onloadend = () => {
+        setProfilePicturePreview(reader.result)
+      }
+      reader.readAsDataURL(file)
+    }
   }
 
   const handleSubmit = async (e) => {
@@ -49,18 +86,53 @@ const RegistrationForm = () => {
       return
     }
 
-    // Registration complete
-    console.log('Registration data:', formData)
-    addNotification({
-      type: 'success',
-      title: 'Registration Successful',
-      message: 'Your account has been created successfully! You can now log in.',
-      persistent: false
-    })
-    
-    setTimeout(() => {
-      navigate('/login')
-    }, 2000)
+    // Registration complete - send to API
+    setLoading(true)
+    try {
+      // Upload profile picture if provided
+      let profilePicturePath = null
+      if (profilePicture) {
+        const formDataUpload = new FormData()
+        formDataUpload.append('profile_picture', profilePicture)
+        
+        const uploadResponse = await fetch('http://localhost/citizenapp/api/upload/upload_image.php', {
+          method: 'POST',
+          body: formDataUpload
+        })
+        
+        const uploadData = await uploadResponse.json()
+        if (uploadData.success) {
+          profilePicturePath = uploadData.data.path
+        }
+      }
+      
+      // Register with profile picture path
+      const registrationData = { ...formData }
+      if (profilePicturePath) {
+        registrationData.profilePicture = profilePicturePath
+      }
+      
+      const response = await registrationAPI.register(registrationData)
+      
+      addNotification({
+        type: 'success',
+        title: 'Registration Successful',
+        message: response.data.message || 'Your account has been created successfully! You can now log in.',
+        persistent: false
+      })
+      
+      setTimeout(() => {
+        navigate('/login')
+      }, 2000)
+    } catch (error) {
+      addNotification({
+        type: 'error',
+        title: 'Registration Failed',
+        message: error.message || 'Failed to register. Please try again.',
+        persistent: false
+      })
+      setLoading(false)
+    }
   }
 
   const handleVerifyCode = (e) => {
@@ -240,6 +312,33 @@ const RegistrationForm = () => {
               />
             </div>
 
+            <div>
+              <label 
+                htmlFor="profilePicture" 
+                className="block text-sm font-bold text-gray-700 mb-2"
+              >
+                Profile Picture
+              </label>
+              <input
+                type="file"
+                id="profilePicture"
+                name="profilePicture"
+                accept="image/*"
+                onChange={handleFileChange}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+              {profilePicturePreview && (
+                <div className="mt-4">
+                  <img 
+                    src={profilePicturePreview} 
+                    alt="Profile preview" 
+                    className="w-32 h-32 object-cover rounded-full border-2 border-gray-300"
+                  />
+                </div>
+              )}
+              <p className="text-xs text-gray-500 mt-1">Maximum file size: 5MB. Accepted formats: JPEG, PNG, GIF</p>
+            </div>
+
             {!isVerified ? (
               <button
                 type="submit"
@@ -250,9 +349,10 @@ const RegistrationForm = () => {
             ) : (
               <button
                 type="submit"
-                className="w-full bg-green-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-green-700 transition-colors duration-200 shadow-md hover:shadow-lg text-lg"
+                disabled={loading}
+                className="w-full bg-green-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-green-700 transition-colors duration-200 shadow-md hover:shadow-lg text-lg disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Complete Registration
+                {loading ? 'Registering...' : 'Complete Registration'}
               </button>
             )}
           </form>

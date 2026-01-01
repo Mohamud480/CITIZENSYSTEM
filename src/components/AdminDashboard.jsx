@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { 
   FaUsers, 
@@ -8,47 +8,43 @@ import {
   FaUserCog
 } from 'react-icons/fa'
 import { useNotifications } from '../context/NotificationContext'
+import { citizensAPI, reportsAPI } from '../utils/api'
 import Header from './Header'
 
 const AdminDashboard = () => {
-  // Sample data - replace with actual data from API
-  const initialCitizens = [
-    {
-      id: 1,
-      name: 'John Doe',
-      idNumber: 'ID123456',
-      dateOfBirth: '1990-01-15',
-      gender: 'Male',
-      status: 'Active',
-      registrationDate: '2024-01-10'
-    },
-    {
-      id: 2,
-      name: 'Jane Smith',
-      idNumber: 'ID789012',
-      dateOfBirth: '1985-05-20',
-      gender: 'Female',
-      status: 'Active',
-      registrationDate: '2024-01-12'
-    },
-    {
-      id: 3,
-      name: 'Bob Johnson',
-      idNumber: 'ID345678',
-      dateOfBirth: '1992-08-30',
-      gender: 'Male',
-      status: 'Pending',
-      registrationDate: '2024-01-15'
-    }
-  ]
-
   const [activeSection, setActiveSection] = useState('citizens')
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [isCollapsed, setIsCollapsed] = useState(false)
   const [editingCitizen, setEditingCitizen] = useState(null)
   const [showReport, setShowReport] = useState(null)
-  const [citizensList, setCitizensList] = useState(initialCitizens)
+  const [citizensList, setCitizensList] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [reportType, setReportType] = useState('all')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
   const { addNotification } = useNotifications()
+
+  // Fetch citizens on component mount
+  useEffect(() => {
+    fetchCitizens()
+  }, [])
+
+  const fetchCitizens = async () => {
+    try {
+      setLoading(true)
+      const response = await citizensAPI.getAll()
+      setCitizensList(response.data)
+    } catch (error) {
+      addNotification({
+        type: 'error',
+        title: 'Error',
+        message: error.message || 'Failed to load citizens',
+        persistent: false
+      })
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const handleEdit = (id) => {
     const citizen = citizensList.find(c => c.id === id)
@@ -57,20 +53,35 @@ const AdminDashboard = () => {
     }
   }
 
-  const handleSaveEdit = (e) => {
+  const handleSaveEdit = async (e) => {
     e.preventDefault()
     if (editingCitizen) {
-      setCitizensList(citizensList.map(c => 
-        c.id === editingCitizen.id ? editingCitizen : c
-      ))
-      setEditingCitizen(null)
-      addNotification({
-        type: 'success',
-        title: 'Citizen Updated',
-        message: `Information for ${editingCitizen.name} has been updated successfully.`,
-        persistent: false
-      })
-      // TODO: Add API call to save changes
+      try {
+        const response = await citizensAPI.update(editingCitizen.id, {
+          name: editingCitizen.name,
+          gender: editingCitizen.gender,
+          status: editingCitizen.status,
+          registrationDate: editingCitizen.registrationDate
+        })
+        
+        setCitizensList(citizensList.map(c => 
+          c.id === editingCitizen.id ? response.data : c
+        ))
+        setEditingCitizen(null)
+        addNotification({
+          type: 'success',
+          title: 'Citizen Updated',
+          message: `Information for ${editingCitizen.name} has been updated successfully.`,
+          persistent: false
+        })
+      } catch (error) {
+        addNotification({
+          type: 'error',
+          title: 'Update Failed',
+          message: error.message || 'Failed to update citizen information',
+          persistent: false
+        })
+      }
     }
   }
 
@@ -85,17 +96,26 @@ const AdminDashboard = () => {
     })
   }
 
-  const handleDelete = (id) => {
+  const handleDelete = async (id) => {
     const citizen = citizensList.find(c => c.id === id)
     if (window.confirm('Are you sure you want to delete this citizen record? This action cannot be undone.')) {
-      setCitizensList(citizensList.filter(c => c.id !== id))
-      addNotification({
-        type: 'success',
-        title: 'Citizen Deleted',
-        message: `Record for ${citizen?.name || 'citizen'} has been deleted successfully.`,
-        persistent: false
-      })
-      // TODO: Add API call to delete from backend
+      try {
+        await citizensAPI.delete(id)
+        setCitizensList(citizensList.filter(c => c.id !== id))
+        addNotification({
+          type: 'success',
+          title: 'Citizen Deleted',
+          message: `Record for ${citizen?.name || 'citizen'} has been deleted successfully.`,
+          persistent: false
+        })
+      } catch (error) {
+        addNotification({
+          type: 'error',
+          title: 'Delete Failed',
+          message: error.message || 'Failed to delete citizen record',
+          persistent: false
+        })
+      }
     }
   }
 
@@ -103,6 +123,27 @@ const AdminDashboard = () => {
     const citizen = citizensList.find(c => c.id === id)
     if (citizen) {
       setShowReport(citizen)
+    }
+  }
+
+  const handleGenerateReport = async () => {
+    try {
+      const response = await reportsAPI.generate(reportType, startDate || null, endDate || null)
+      addNotification({
+        type: 'success',
+        title: 'Report Generated',
+        message: `Report generated successfully. Found ${response.data.totalRecords} records.`,
+        persistent: false
+      })
+      // You can add logic here to display or download the report
+      console.log('Report data:', response.data)
+    } catch (error) {
+      addNotification({
+        type: 'error',
+        title: 'Report Generation Failed',
+        message: error.message || 'Failed to generate report',
+        persistent: false
+      })
     }
   }
 
@@ -200,21 +241,33 @@ const AdminDashboard = () => {
               <h2 className="text-2xl md:text-3xl font-bold text-gray-800 mb-6">
                 Citizens Database
               </h2>
-              <div className="bg-white rounded-lg shadow-lg overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead className="bg-blue-600 text-white">
-                      <tr>
-                        <th className="px-4 py-3 text-left text-sm font-bold">Name</th>
-                        <th className="px-4 py-3 text-left text-sm font-bold">ID Number</th>
-                        <th className="px-4 py-3 text-left text-sm font-bold">Date of Birth</th>
-                        <th className="px-4 py-3 text-left text-sm font-bold">Gender</th>
-                        <th className="px-4 py-3 text-left text-sm font-bold">Status</th>
-                        <th className="px-4 py-3 text-left text-sm font-bold">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-200">
-                      {citizensList.map((citizen) => (
+              {loading ? (
+                <div className="bg-white rounded-lg shadow-lg p-8 text-center">
+                  <p className="text-gray-600">Loading citizens...</p>
+                </div>
+              ) : (
+                <div className="bg-white rounded-lg shadow-lg overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full">
+                      <thead className="bg-blue-600 text-white">
+                        <tr>
+                          <th className="px-4 py-3 text-left text-sm font-bold">Name</th>
+                          <th className="px-4 py-3 text-left text-sm font-bold">ID Number</th>
+                          <th className="px-4 py-3 text-left text-sm font-bold">Date of Birth</th>
+                          <th className="px-4 py-3 text-left text-sm font-bold">Gender</th>
+                          <th className="px-4 py-3 text-left text-sm font-bold">Status</th>
+                          <th className="px-4 py-3 text-left text-sm font-bold">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-200">
+                        {citizensList.length === 0 ? (
+                          <tr>
+                            <td colSpan="6" className="px-4 py-8 text-center text-gray-500">
+                              No citizens found
+                            </td>
+                          </tr>
+                        ) : (
+                          citizensList.map((citizen) => (
                         <tr key={citizen.id} className="hover:bg-gray-50">
                           <td className="px-4 py-3 text-sm text-gray-700">{citizen.name}</td>
                           <td className="px-4 py-3 text-sm text-gray-700">{citizen.idNumber}</td>
@@ -251,12 +304,14 @@ const AdminDashboard = () => {
                               </button>
                             </div>
                           </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                          </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
 

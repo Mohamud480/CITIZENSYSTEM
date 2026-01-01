@@ -4,6 +4,7 @@ import { NotificationProvider } from './context/NotificationContext'
 import HomePage from './components/HomePage'
 import LoginPage from './components/LoginPage'
 import RegistrationForm from './components/RegistrationForm'
+import ForgotPassword from './components/ForgotPassword'
 import AdminDashboard from './components/AdminDashboard'
 import UserDashboard from './components/UserDashboard'
 import UserProfileSettings from './components/UserProfileSettings'
@@ -19,6 +20,7 @@ function App() {
             <Route path="/" element={<HomePage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegistrationForm />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route 
               path="/admin-dashboard" 
               element={

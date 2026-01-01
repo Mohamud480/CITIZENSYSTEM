@@ -1,23 +1,20 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { authAPI } from '../utils/api'
 import Header from './Header'
 
 const LoginPage = () => {
   const [formData, setFormData] = useState({
     username: '',
     password: '',
-    userType: 'citizen' // 'citizen' or 'admin'
+    userType: 'citizen', // 'citizen' or 'admin'
+    rememberMe: false
   })
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
   const { login } = useAuth()
-
-  // Default credentials for testing
-  const ADMIN_CREDENTIALS = {
-    username: 'admin',
-    password: 'admin123'
-  }
 
   const handleChange = (e) => {
     setFormData({
@@ -27,35 +24,40 @@ const LoginPage = () => {
     setError('') // Clear error when user types
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
+    setLoading(true)
     
-    // Validate admin credentials
-    if (formData.userType === 'admin') {
-      if (formData.username !== ADMIN_CREDENTIALS.username || 
-          formData.password !== ADMIN_CREDENTIALS.password) {
-        setError('Invalid admin username or password')
-        return
+    try {
+      const response = await authAPI.login(
+        formData.username,
+        formData.password,
+        formData.userType,
+        formData.rememberMe
+      )
+      
+      const userData = {
+        id: response.data.user.id,
+        username: response.data.user.username,
+        userType: response.data.user.user_type,
+        email: response.data.user.email,
+        citizen: response.data.citizen
       }
-    }
-    
-    // For citizens, accept any credentials (in production, this would be validated against database)
-    // TODO: Add API call for actual authentication
-    
-    const userData = {
-      username: formData.username,
-      userType: formData.userType
-    }
-    
-    // Store user data in auth context
-    login(userData)
-    
-    // Navigate to appropriate dashboard based on user type
-    if (formData.userType === 'admin') {
-      navigate('/admin-dashboard')
-    } else {
-      navigate('/user-dashboard')
+      
+      // Store user data in auth context
+      login(userData)
+      
+      // Navigate to appropriate dashboard based on user type
+      if (formData.userType === 'admin') {
+        navigate('/admin-dashboard')
+      } else {
+        navigate('/user-dashboard')
+      }
+    } catch (err) {
+      setError(err.message || 'Login failed. Please check your credentials.')
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -127,12 +129,34 @@ const LoginPage = () => {
                 <option value="admin">Admin</option>
               </select>
             </div>
+            <div className="flex items-center">
+              <input
+                type="checkbox"
+                id="rememberMe"
+                name="rememberMe"
+                checked={formData.rememberMe}
+                onChange={(e) => setFormData({ ...formData, rememberMe: e.target.checked })}
+                className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+              />
+              <label htmlFor="rememberMe" className="ml-2 text-sm text-gray-700">
+                Remember Me
+              </label>
+            </div>
             <button
               type="submit"
-              className="w-full bg-blue-600 text-white py-2 px-4 rounded-lg font-semibold hover:bg-blue-700 transition-colors duration-200 shadow-md hover:shadow-lg"
+              disabled={loading}
+              className="w-full bg-blue-600 text-white py-2 px-4 rounded-lg font-semibold hover:bg-blue-700 transition-colors duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Login
+              {loading ? 'Logging in...' : 'Login'}
             </button>
+            <div className="text-center">
+              <Link
+                to="/forgot-password"
+                className="text-blue-600 hover:text-blue-800 text-sm font-semibold"
+              >
+                Forgot Password?
+              </Link>
+            </div>
           </form>
         </div>
       </div>
